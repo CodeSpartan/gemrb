@@ -1494,13 +1494,8 @@ void CharAnimations::GetAnimResRef(unsigned char stance,
 			break;
 
 		case IE_ANI_TWO_FILES_3: //IWD style anims
+		case IE_ANI_TWO_FILES_3B:
 			AddMMRSuffix(NewResRef, stance, Cycle, Orient, false);
-			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length());
-			EquipData.Cycle = Cycle;
-			break;
-
-		case IE_ANI_TWO_FILES_3B: //IWD style anims
-			AddMMR2Suffix(NewResRef, stance, Cycle, Orient);
 			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length());
 			EquipData.Cycle = Cycle;
 			break;
@@ -1816,18 +1811,18 @@ void CharAnimations::AddVHR3Suffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_ATTACK_SLASH:
+		case IE_ANI_CONJURE:
 			dest.Append("g2");
 			break;
 
-		case IE_ANI_ATTACK_JAB:
-		case IE_ANI_CONJURE: //ending
-			dest.Append("g22");
-			Cycle += 18;
+		case IE_ANI_CAST: // only the elementals have a picture for it
+			dest.Append("g2");
+			if (ResRefBase == "MEAE") Cycle += 45;
 			break;
 
-		case IE_ANI_CAST: //looping
+		case IE_ANI_ATTACK_JAB:
 			dest.Append("g22");
-			Cycle += 27;
+			Cycle += 18;
 			break;
 
 		case IE_ANI_SHOOT:
@@ -2484,8 +2479,6 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 			EquipData.Suffix = "g2";
 			Cycle = Orient / 2;
 			break;
-		case IE_ANI_CAST:
-		case IE_ANI_CONJURE:
 		case IE_ANI_SHOOT:
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
@@ -2497,6 +2490,8 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 			Cycle = Orient / 2;
 			break;
 		case IE_ANI_READY:
+		case IE_ANI_CAST: // no pictures
+		case IE_ANI_CONJURE:
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 8 + Orient / 2;
@@ -2606,7 +2601,6 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 			Cycle = Orient / 2;
 			break;
 		case IE_ANI_ATTACK_BACKSLASH:
-		case IE_ANI_CAST:
 		case IE_ANI_CONJURE:
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
@@ -2625,6 +2619,7 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 			Cycle = Orient / 2;
 			break;
 		case IE_ANI_READY:
+		case IE_ANI_CAST: // they only move once they release the spell
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 8 + Orient / 2;
@@ -2694,9 +2689,7 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 			dest.Append("g2");
 			Cycle = 8 + Orient / 2;
 			break;
-		case IE_ANI_CAST:
 		case IE_ANI_CONJURE:
-		case IE_ANI_SHOOT:
 			dest.Append("g3");
 			Cycle = Orient / 2;
 			break;
@@ -2705,6 +2698,8 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 			Cycle = 16 + Orient / 2;
 			break;
 		case IE_ANI_READY:
+		case IE_ANI_CAST: // they only move once they release the spell
+		case IE_ANI_SHOOT: // no pictures
 			dest.Append("g1");
 			Cycle = 8 + Orient / 2;
 			break;
@@ -2738,86 +2733,12 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 	}
 }
 
-// TODO: merge with IE_ANI_TWO_FILES_3 / AddMMRSuffix after verifying this covers all current users
-// it turns out the last byte of the anim id codes for which animations are available
+// it turns out the last digit of the anim id codes for which animations are available in the iwds
 // 0 - a1
 // 1 - sp / ca - spellcasting
 // 2 - a4 - ranged
 // 4 - a3
 // 8 - a2
-void CharAnimations::AddMMR2Suffix(ResRef& dest, unsigned char stance,
-				   unsigned char& Cycle, orient_t Orient) const
-{
-	switch (stance) {
-		case IE_ANI_ATTACK:
-		case IE_ANI_ATTACK_SLASH:
-		case IE_ANI_ATTACK_BACKSLASH:
-		case IE_ANI_ATTACK_JAB:
-		case IE_ANI_CONJURE:
-		case IE_ANI_CAST:
-			dest.Append("a1");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_SHOOT:
-			dest.Append("a4");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_AWAKE:
-		case IE_ANI_HEAD_TURN:
-			dest.Append("sd");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_READY:
-			dest.Append("sc");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_DAMAGE:
-			dest.Append("gh");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_DIE:
-			dest.Append("de");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_GET_UP:
-		case IE_ANI_EMERGE:
-		case IE_ANI_PST_START:
-			dest.Append("gu");
-			Cycle = (Orient / 2);
-			break;
-
-			//Unknown... maybe only a transparency effect apply
-		case IE_ANI_HIDE:
-			break;
-
-		case IE_ANI_SLEEP:
-			dest.Append("sl");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_TWITCH:
-			dest.Append("tw");
-			Cycle = (Orient / 2);
-			break;
-
-		case IE_ANI_WALK:
-			dest.Append("wk");
-			Cycle = (Orient / 2);
-			break;
-		default:
-			error("CharAnimation", "MMR Animation: unhandled stance: {} {}", dest, stance);
-	}
-	if (Orient > 9) {
-		dest.Append("e");
-	}
-}
-
 void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, bool mirror) const
 {
@@ -2826,6 +2747,12 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 	} else {
 		Cycle = Orient / 2;
 	}
+
+	// not all of them have pictures of casting, shooting and more than one attack
+	const auto has = [&dest](StringView suffix) {
+		return gamedata->Exists(fmt::format("{}{}", dest, suffix), IE_BAM_CLASS_ID, true);
+	};
+
 	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
@@ -2834,11 +2761,11 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_SHOOT:
-			dest.Append("a4");
+			dest.Append(has("a4") ? "a4" : "sc");
 			break;
 
 		case IE_ANI_ATTACK_JAB:
-			dest.Append("a2");
+			dest.Append(has("a2") ? "a2" : "a1");
 			break;
 
 		case IE_ANI_AWAKE:
@@ -2851,11 +2778,11 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_CONJURE:
-			dest.Append("ca");
+			dest.Append(has("ca") ? StringView("ca") : StringView("sc"));
 			break;
 
 		case IE_ANI_CAST:
-			dest.Append("sp");
+			dest.Append(has("sp") ? StringView("sp") : StringView("sc"));
 			break;
 
 		case IE_ANI_DAMAGE:
