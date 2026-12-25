@@ -2423,14 +2423,11 @@ void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stance,
 			Cycle += 27;
 			dest.Append("g1");
 			break;
-		case IE_ANI_DIE:
-			Cycle += 36;
-			dest.Append("g1");
-			break;
 		case IE_ANI_TWITCH:
 			Cycle += 45;
 			dest.Append("g1");
 			break;
+		case IE_ANI_DIE: // 36 is kneeling, not used in the original
 		case IE_ANI_SLEEP: // dead but not quite dead...
 			Cycle += 54;
 			dest.Append("g1");
