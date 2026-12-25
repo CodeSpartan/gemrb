@@ -318,6 +318,21 @@ bool CharAnimations::HasOwnWeapons() const
 	}
 }
 
+// do they have pictures of getting up or do they play their fall backwards?
+bool CharAnimations::HasGetUpAnimation() const
+{
+	switch (GetAnimType()) {
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
+		case IE_ANI_TWO_FILES_3C:
+		case IE_ANI_TWO_FILES_5:
+		case IE_ANI_TWO_PIECE:
+			return true;
+		default:
+			return GetAnimType() >= IE_ANI_PST_ANIMATION_1;
+	}
+}
+
 const ResRef& CharAnimations::GetWalkSound() const
 {
 	if (AvatarsRowNum == ~0U) return EmptyRef;
@@ -501,7 +516,7 @@ void CharAnimations::LockPalette(const ieDword* gradients, bool equipment)
 //                                          0   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18
 static const char StancePrefix[] = { '3', '2', '5', '5', '4', '4', '2', '2', '5', '4', '1', '3', '3', '3', '4', '1', '4', '4', '4' };
 static const char CyclePrefix[] = { '0', '0', '1', '1', '1', '1', '0', '0', '1', '1', '0', '0', '0', '0', '1', '1', '1', '1', '1' };
-static const unsigned int CycleOffset[] = { 0, 0, 0, 0, 0, 9, 0, 0, 0, 18, 0, 0, 9, 18, 0, 0, 9, 0, 0 };
+static const unsigned int CycleOffset[] = { 0, 0, 0, 0, 0, 9, 0, 0, 0, 18, 0, 0, 9, 18, 9, 0, 9, 9, 0 };
 
 #define NINE_FRAMES_PALETTE(stance) ((PaletteType) (StancePrefix[stance] - '1'))
 
@@ -1219,7 +1234,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 				break;
 			case IE_ANI_EMERGE:
 			case IE_ANI_GET_UP:
-				newanim->playReversed = true;
+				newanim->playReversed = !HasGetUpAnimation();
 				newanim->flags |= Animation::Flags::Once;
 				break;
 		}
@@ -1350,6 +1365,8 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		case IE_ANI_CONJURE:
 		case IE_ANI_DAMAGE:
 		case IE_ANI_TWITCH:
+		case IE_ANI_GET_UP:
+		case IE_ANI_EMERGE:
 			break;
 		default:
 			return nullptr;
@@ -1402,6 +1419,11 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		case IE_ANI_ATTACK_BACKSLASH:
 			animation->flags |= Animation::Flags::Once;
 			break;
+		case IE_ANI_GET_UP:
+		case IE_ANI_EMERGE:
+			animation->playReversed = true;
+			animation->flags |= Animation::Flags::Once;
+			break;
 		default:
 			break;
 	}
@@ -1417,7 +1439,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 	return &shadowAnimations[newStanceID][orientation];
 }
 
-static const int one_file[MAX_ANIMS] = { 2, 1, 0, 0, 2, 3, 0, 1, 0, 4, 1, 0, 0, 0, 3, 1, 3, 4, 4 };
+static const int one_file[MAX_ANIMS] = { 2, 1, 0, 0, 2, 3, 0, 1, 0, 4, 1, 0, 0, 0, 3, 1, 3, 3, 4 };
 
 void CharAnimations::GetAnimResRef(unsigned char stance,
 				   orient_t Orient, ResRef& NewResRef, unsigned char& Cycle,
