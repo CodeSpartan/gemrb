@@ -2624,12 +2624,12 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 			EquipData.Suffix = "g1";
 			Cycle = Orient / 2;
 			break;
-		case IE_ANI_AWAKE:
+		case IE_ANI_READY:
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 8 + Orient / 2;
 			break;
-		case IE_ANI_READY:
+		case IE_ANI_AWAKE:
 		case IE_ANI_HEAD_TURN: //could be wrong
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
@@ -2765,12 +2765,12 @@ void CharAnimations::AddMMR2Suffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_AWAKE:
-		case IE_ANI_READY:
+		case IE_ANI_HEAD_TURN:
 			dest.Append("sd");
 			Cycle = (Orient / 2);
 			break;
 
-		case IE_ANI_HEAD_TURN:
+		case IE_ANI_READY:
 			dest.Append("sc");
 			Cycle = (Orient / 2);
 			break;
@@ -2842,8 +2842,12 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_AWAKE:
-		case IE_ANI_READY:
+		case IE_ANI_HEAD_TURN:
 			dest.Append("sd");
+			break;
+
+		case IE_ANI_READY:
+			dest.Append("sc");
 			break;
 
 		case IE_ANI_CONJURE:
@@ -2852,10 +2856,6 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 
 		case IE_ANI_CAST:
 			dest.Append("sp");
-			break;
-
-		case IE_ANI_HEAD_TURN:
-			dest.Append("sc");
 			break;
 
 		case IE_ANI_DAMAGE:
