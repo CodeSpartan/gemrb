@@ -8702,7 +8702,6 @@ void Actor::UpdateDrawingRegion()
 
 	for (const auto& vvc : vfxQueue) {
 		Region r = vvc->DrawingRegion();
-		if (vvc->SequenceFlags & IE_VVC_HEIGHT) r.y -= BBox.h;
 		box.ExpandToRegion(r);
 		assert(r.w <= box.w && r.h <= box.h);
 	}
@@ -8800,7 +8799,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags) 
 		if (vvc->YOffset >= 0) {
 			break;
 		}
-		vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
+		vvc->Draw(vp, baseTint, vvcFlags);
 	}
 
 	const Game* game = core->GetGame();
@@ -8910,7 +8909,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags) 
 	//draw videocells over the actor
 	for (; it != vfxQueue.cend(); ++it) {
 		const auto& vvc = *it;
-		vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
+		vvc->Draw(vp, baseTint, vvcFlags);
 	}
 }
 
