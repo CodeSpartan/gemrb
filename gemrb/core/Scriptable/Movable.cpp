@@ -79,6 +79,8 @@ void Movable::SetStance(unsigned int arg)
 			SetStanceDirect(IE_ANI_ATTACK_SLASH);
 		} else if (random < AttackMovements[0] + AttackMovements[1]) {
 			SetStanceDirect(IE_ANI_ATTACK_BACKSLASH);
+		} else if (caster && caster->GetAnims() && !caster->GetAnims()->HasThrustAnimation()) {
+			SetStanceDirect(RAND(0, 1) ? IE_ANI_ATTACK_SLASH : IE_ANI_ATTACK_BACKSLASH);
 		} else {
 			SetStanceDirect(IE_ANI_ATTACK_JAB);
 		}

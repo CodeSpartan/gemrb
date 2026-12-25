@@ -318,6 +318,21 @@ bool CharAnimations::HasOwnWeapons() const
 	}
 }
 
+// gnolls, hobgoblins, kobolds and some monsters of bg2 only have pictures of two kinds of blows
+bool CharAnimations::HasThrustAnimation() const
+{
+	switch (GetAnimType()) {
+		case IE_ANI_FOUR_FILES:
+			return false;
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
+			if (core->HasFeature(GFFlags::IWD_REST_SPAWNS) || core->HasFeature(GFFlags::RULES_3ED)) return true;
+			return gamedata->Exists(fmt::format("{}a3", ResRefBase), IE_BAM_CLASS_ID, true);
+		default:
+			return true;
+	}
+}
+
 // do they have pictures of getting up or do they play their fall backwards?
 bool CharAnimations::HasGetUpAnimation() const
 {
@@ -1752,7 +1767,7 @@ void CharAnimations::AddVHR2Suffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_SHOOT:
-			dest.Append("g24");
+			dest.Append("g23");
 			Cycle += 27;
 			break;
 
@@ -1945,6 +1960,7 @@ void CharAnimations::AddFF2Suffix(ResRef& dest, unsigned char stance,
 
 		case IE_ANI_READY:
 		case IE_ANI_AWAKE:
+		case IE_ANI_SHOOT: // no pictures
 			dest.Append("g102");
 			Cycle += 9;
 			break;
@@ -2164,6 +2180,7 @@ void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_READY:
+		case IE_ANI_SHOOT: // no pictures
 		case IE_ANI_HIDE: //could be wrong
 			dest.Append("g2");
 			Cycle = 16 + Orient;
@@ -2472,17 +2489,21 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 {
 	switch (stance) {
 		case IE_ANI_ATTACK:
-		case IE_ANI_ATTACK_BACKSLASH:
 		case IE_ANI_ATTACK_SLASH:
-		case IE_ANI_ATTACK_JAB:
+		case IE_ANI_ATTACK_JAB: //there is no third attack animation
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
 			Cycle = Orient / 2;
 			break;
-		case IE_ANI_SHOOT:
+		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
 			Cycle = 8 + Orient / 2;
+			break;
+		case IE_ANI_SHOOT:
+			dest.Append("g2");
+			EquipData.Suffix = "g2";
+			Cycle = 16 + Orient / 2;
 			break;
 		case IE_ANI_WALK:
 			dest.Append("g1");
@@ -2528,6 +2549,11 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 	if (Orient > 9) {
 		dest.Append("e");
 		EquipData.Suffix.Append("e");
+	}
+	// only slimes, basilisks and a few others have pictures of spitting
+	if (stance == IE_ANI_SHOOT) {
+		auto af = gamedata->GetFactoryResourceAs<const AnimationFactory>(dest, IE_BAM_CLASS_ID, true);
+		if (af && af->GetCycleCount() <= Cycle) Cycle -= 16;
 	}
 	EquipData.Cycle = Cycle;
 }
@@ -2596,6 +2622,7 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
+		case IE_ANI_ATTACK_JAB: //there is no third attack animation
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
 			Cycle = Orient / 2;
@@ -2606,7 +2633,6 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 			EquipData.Suffix = "g2";
 			Cycle = 8 + Orient / 2;
 			break;
-		case IE_ANI_ATTACK_JAB:
 		case IE_ANI_SHOOT:
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
@@ -2681,11 +2707,11 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
+		case IE_ANI_ATTACK_JAB: //there is no third attack animation
 			dest.Append("g2");
 			Cycle = Orient / 2;
 			break;
 		case IE_ANI_ATTACK_BACKSLASH:
-		case IE_ANI_ATTACK_JAB: //there is no third attack animation
 			dest.Append("g2");
 			Cycle = 8 + Orient / 2;
 			break;
@@ -2752,20 +2778,27 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 	const auto has = [&dest](StringView suffix) {
 		return gamedata->Exists(fmt::format("{}{}", dest, suffix), IE_BAM_CLASS_ID, true);
 	};
+	// the second and the third attack are the other way round in the iwds
+	const bool iwd = core->HasFeature(GFFlags::IWD_REST_SPAWNS) || core->HasFeature(GFFlags::RULES_3ED);
+	const StringView backhand = iwd ? StringView("a3") : StringView("a2");
+	const StringView thrust = iwd ? StringView("a2") : StringView("a3");
 
 	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
-		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("a1");
 			break;
 
-		case IE_ANI_SHOOT:
-			dest.Append(has("a4") ? "a4" : "sc");
+		case IE_ANI_ATTACK_BACKSLASH:
+			dest.Append(has(backhand) ? backhand : StringView("a1"));
 			break;
 
 		case IE_ANI_ATTACK_JAB:
-			dest.Append(has("a2") ? "a2" : "a1");
+			dest.Append(has(thrust) ? thrust : StringView("a1"));
+			break;
+
+		case IE_ANI_SHOOT:
+			dest.Append(has("a4") ? StringView("a4") : StringView("sc"));
 			break;
 
 		case IE_ANI_AWAKE:
