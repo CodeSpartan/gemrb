@@ -2600,12 +2600,12 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 {
 	switch (stance) {
 		case IE_ANI_ATTACK:
-		case IE_ANI_ATTACK_BACKSLASH:
+		case IE_ANI_ATTACK_SLASH:
 			dest.Append("g2");
 			EquipData.Suffix = "g2";
 			Cycle = Orient / 2;
 			break;
-		case IE_ANI_ATTACK_SLASH:
+		case IE_ANI_ATTACK_BACKSLASH:
 		case IE_ANI_CAST:
 		case IE_ANI_CONJURE:
 			dest.Append("g2");
@@ -2685,11 +2685,11 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 {
 	switch (stance) {
 		case IE_ANI_ATTACK:
-		case IE_ANI_ATTACK_BACKSLASH:
+		case IE_ANI_ATTACK_SLASH:
 			dest.Append("g2");
 			Cycle = Orient / 2;
 			break;
-		case IE_ANI_ATTACK_SLASH:
+		case IE_ANI_ATTACK_BACKSLASH:
 		case IE_ANI_ATTACK_JAB: //there is no third attack animation
 			dest.Append("g2");
 			Cycle = 8 + Orient / 2;
