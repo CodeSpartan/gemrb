@@ -8884,8 +8884,12 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags) 
 		}
 	}
 
+	// shadows with pictures of their own (bg1) never become translucent
+	Color shadowTint = tint;
+	if (tint.a) shadowTint.a = 255;
+
 	if (!currentStance.shadow.empty()) {
-		DrawActorSprite(drawPos, flags, currentStance.shadow, tint);
+		DrawActorSprite(drawPos, flags, currentStance.shadow, shadowTint);
 	}
 
 	// actor itself
@@ -8898,6 +8902,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags) 
 		for (int i = 0; i < 3; ++i) {
 			blurPos += blurStep;
 			// FIXME: I don't think we ought to draw blurs that are behind a wall that the actor is in front of
+			DrawActorSprite(blurPos, flags, currentStance.shadow, shadowTint);
 			DrawActorSprite(blurPos, flags, currentStance.anim, tint);
 		}
 	}
