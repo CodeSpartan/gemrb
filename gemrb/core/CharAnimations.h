@@ -179,6 +179,7 @@ public:
 	unsigned char nextStanceID = 0;
 	unsigned char stanceID = 0;
 	bool autoSwitchOnEnd = false;
+	bool asleep = false; // lying already, so there is no need to fall
 	bool lockPalette = false; // the body has the colors below, no matter what the stats say
 	bool lockEquipment = false; // and so has the equipment
 	const ieDword* lockedColors = nullptr;
