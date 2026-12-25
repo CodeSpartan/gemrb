@@ -6248,6 +6248,7 @@ void Actor::InitStatsOnLoad()
 	} else {
 		if (BaseStats[IE_STATE_ID] & STATE_SLEEP) {
 			SetStance(IE_ANI_SLEEP);
+			if (anims) anims->asleep = true;
 		} else if (anims && anims->GetAnimType() == IE_ANI_TWO_PIECE) {
 			SetStance(IE_ANI_EMERGE);
 			SetWait(15); // wait for it to play out
@@ -8017,12 +8018,6 @@ void Actor::UpdateActorState()
 			// restart animation for next time it is needed
 			first->endReached = false;
 			first->SetFrame(0);
-
-			auto firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
-			if (firstShadow) {
-				firstShadow->endReached = false;
-				firstShadow->SetFrame(0);
-			}
 		}
 	} else {
 		// check if walk sounds need to be played
@@ -8516,34 +8511,22 @@ bool Actor::AdvanceAnimations()
 	}
 
 	const auto& first = currentStance.anim[0].first;
-	auto firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
 
 	// advance first (main) animation by one frame (in sync)
 	if (Immobile()) {
 		// update animation, continue last-displayed frame
 		first->LastFrame();
-		if (firstShadow) {
-			firstShadow->LastFrame();
-		}
 	} else {
 		// update animation, maybe advance a frame (if enough time has passed)
 		first->NextFrame();
-		if (firstShadow) {
-			firstShadow->NextFrame();
-		}
 	}
 
-	// update all other animation parts, in sync with the first part
-	auto it = currentStance.anim.begin() + 1;
-	for (; it != currentStance.anim.end(); ++it) {
+	// update all other animation parts and the shadow, in sync with the first part
+	for (auto it = currentStance.anim.begin() + 1; it != currentStance.anim.end(); ++it) {
 		it->first->GetSyncedNextFrame(*first);
 	}
-
-	it = currentStance.shadow.begin();
-	if (it != currentStance.shadow.end()) {
-		for (++it; it != currentStance.shadow.end(); ++it) {
-			it->first->GetSyncedNextFrame(*firstShadow);
-		}
+	for (const auto& shadow : currentStance.shadow) {
+		shadow.first->GetSyncedNextFrame(*first);
 	}
 
 	return true;

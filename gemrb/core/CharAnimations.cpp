@@ -501,7 +501,7 @@ void CharAnimations::LockPalette(const ieDword* gradients, bool equipment)
 //                                          0   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18
 static const char StancePrefix[] = { '3', '2', '5', '5', '4', '4', '2', '2', '5', '4', '1', '3', '3', '3', '4', '1', '4', '4', '4' };
 static const char CyclePrefix[] = { '0', '0', '1', '1', '1', '1', '0', '0', '1', '1', '0', '0', '0', '0', '1', '1', '1', '1', '1' };
-static const unsigned int CycleOffset[] = { 0, 0, 0, 0, 0, 9, 0, 0, 0, 18, 0, 0, 9, 18, 0, 0, 0, 0, 0 };
+static const unsigned int CycleOffset[] = { 0, 0, 0, 0, 0, 9, 0, 0, 0, 18, 0, 0, 9, 18, 0, 0, 9, 0, 0 };
 
 #define NINE_FRAMES_PALETTE(stance) ((PaletteType) (StancePrefix[stance] - '1'))
 
@@ -1000,7 +1000,6 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 	//setting up the sequencing of animation cycles
 	autoSwitchOnEnd = false;
 	switch (stanceID) {
-		case IE_ANI_SLEEP: //going to sleep
 		case IE_ANI_DIE: //going to die
 			nextStanceID = IE_ANI_TWITCH;
 			autoSwitchOnEnd = true;
@@ -1010,6 +1009,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 		case IE_ANI_CAST: // looping
 		case IE_ANI_READY:
 		case IE_ANI_AWAKE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH: //dead, sleeping
 			break;
 		case IE_ANI_EMERGE:
@@ -1049,6 +1049,18 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 		lastFrameOnly = true;
 	}
 
+	// first they fall, but once asleep they stay down, even when turning
+	const bool wasAsleep = asleep;
+	asleep = stance == IE_ANI_SLEEP;
+	bool lying = asleep && wasAsleep;
+	if (lying && core->HasFeature(GFFlags::SLEEPERS_TWITCH)) {
+		const PartAnim& fall = Anims[stanceID][Orient];
+		if (fall.empty() || fall[0]->endReached) {
+			stanceID = MaybeOverrideStance(IE_ANI_TWITCH);
+			lying = false;
+		}
+	}
+
 	PartAnim& anims = Anims[stanceID][Orient];
 	if (!anims.empty()) {
 		const auto& anim = anims[0];
@@ -1060,6 +1072,10 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 
 		if (lastFrameOnly) {
 			anim->SetFrame(anim->GetFrameCount() - 1);
+		} else if (asleep && !wasAsleep) {
+			for (const auto& part : anims) {
+				if (part) part->SetFrame(0);
+			}
 		}
 
 		return &anims;
@@ -1179,7 +1195,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stanc
 		if (GetFlags() & AV_GLOW && part >= actorPartCount - 1) {
 			newanim->flags |= Animation::Flags::BlendBlack;
 		}
-		if (lastFrameOnly) {
+		if (lastFrameOnly || lying) {
 			newanim->SetFrame(newanim->GetFrameCount() - 1);
 		} else {
 			newanim->SetFrame(0);
@@ -1314,7 +1330,8 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		return nullptr;
 	}
 
-	unsigned char newStanceID = MaybeOverrideStance(stance);
+	// sleepers may be twitching already
+	unsigned char newStanceID = asleep ? stanceID : MaybeOverrideStance(stance);
 
 	switch (newStanceID) {
 		case IE_ANI_WALK:
@@ -1328,6 +1345,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		case IE_ANI_AWAKE:
 		case IE_ANI_HEAD_TURN:
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_READY:
 		case IE_ANI_CONJURE:
 		case IE_ANI_DAMAGE:
@@ -1374,6 +1392,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		case IE_ANI_DAMAGE:
 		case IE_ANI_TWITCH:
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_HEAD_TURN:
 		case IE_ANI_CONJURE:
 		case IE_ANI_SHOOT:
@@ -1398,7 +1417,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 	return &shadowAnimations[newStanceID][orientation];
 }
 
-static const int one_file[MAX_ANIMS] = { 2, 1, 0, 0, 2, 3, 0, 1, 0, 4, 1, 0, 0, 0, 3, 1, 4, 4, 4 };
+static const int one_file[MAX_ANIMS] = { 2, 1, 0, 0, 2, 3, 0, 1, 0, 4, 1, 0, 0, 0, 3, 1, 3, 4, 4 };
 
 void CharAnimations::GetAnimResRef(unsigned char stance,
 				   orient_t Orient, ResRef& NewResRef, unsigned char& Cycle,
@@ -1726,13 +1745,13 @@ void CharAnimations::AddVHR2Suffix(ResRef& dest, unsigned char stance,
 			Cycle += 18;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			dest.Append("g15");
 			Cycle += 45;
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_GET_UP:
 		case IE_ANI_PST_START:
@@ -1801,13 +1820,13 @@ void CharAnimations::AddVHR3Suffix(ResRef& dest, unsigned char stance,
 			Cycle += 18;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			dest.Append("g15");
 			Cycle += 45;
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_GET_UP:
 		case IE_ANI_PST_START:
@@ -1878,6 +1897,7 @@ void CharAnimations::AddFFSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_PST_START:
@@ -1885,7 +1905,6 @@ void CharAnimations::AddFFSuffix(ResRef& dest, unsigned char stance,
 			Cycle += 48;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			dest.Append("g2");
 			Cycle += 64;
@@ -1939,13 +1958,13 @@ void CharAnimations::AddFF2Suffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 			dest.Append("g104");
 			Cycle += 36;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 		case IE_ANI_DAMAGE:
 			dest.Append("g103");
@@ -2026,6 +2045,7 @@ void CharAnimations::AddVHRSuffix(ResRef& dest, unsigned char stance,
 			//Maybe is Die reversed
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_PST_START:
 			dest.Append("g19");
 			EquipData.Suffix = "g1";
@@ -2063,7 +2083,6 @@ void CharAnimations::AddVHRSuffix(ResRef& dest, unsigned char stance,
 			EquipData.Suffix = RangedPrefix[RangedType];
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			dest.Append("g16");
 			EquipData.Suffix = "g1";
@@ -2139,6 +2158,7 @@ void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_PST_START:
@@ -2147,7 +2167,6 @@ void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_TWITCH:
-		case IE_ANI_SLEEP:
 			dest.Append("g2");
 			Cycle = 64 + Orient;
 			break;
@@ -2185,6 +2204,7 @@ void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_PST_START:
@@ -2195,7 +2215,6 @@ void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stance,
 			Cycle = 16 + Orient;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			Cycle = 32 + Orient;
 			break;
@@ -2263,6 +2282,7 @@ void CharAnimations::AddMHRSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_PST_START:
 		case IE_ANI_EMERGE: // I cannot find an emerge animation... Maybe it is Die reversed
@@ -2291,12 +2311,6 @@ void CharAnimations::AddMHRSuffix(ResRef& dest, unsigned char stance,
 			dest.Append(RangedPrefixOld[RangedType]);
 			EquipData.Suffix = RangedPrefixOld[RangedType];
 			Cycle = Orient;
-			break;
-
-		case IE_ANI_SLEEP:
-			dest.Append("g1");
-			EquipData.Suffix = "g1";
-			Cycle = 64 + Orient;
 			break;
 
 		case IE_ANI_TWITCH:
@@ -2347,13 +2361,13 @@ void CharAnimations::AddTwoFileSuffix(ResRef& dest, unsigned char stance,
 		case IE_ANI_DAMAGE:
 			Cycle = 24 + Orient / 2;
 			break;
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			Cycle = 40 + Orient / 2;
 			break;
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_PST_START:
 			Cycle = 32 + Orient / 2;
 			break;
@@ -2391,15 +2405,14 @@ void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stance,
 			Cycle += 36;
 			dest.Append("g1");
 			break;
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			Cycle += 45;
 			dest.Append("g1");
 			break;
-		// dead but not quite dead...
-		//	Cycle += 54;
-		//	suffix = "g1";
-		//	break;
+		case IE_ANI_SLEEP: // dead but not quite dead...
+			Cycle += 54;
+			dest.Append("g1");
+			break;
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 			Cycle += 63;
@@ -2484,11 +2497,11 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 		case IE_ANI_EMERGE:
 		case IE_ANI_PST_START:
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 32 + Orient / 2;
 			break;
-		case IE_ANI_SLEEP:
 		case IE_ANI_HIDE:
 		case IE_ANI_TWITCH:
 			dest.Append("g1");
@@ -2612,12 +2625,12 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 		case IE_ANI_EMERGE:
 		case IE_ANI_PST_START:
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 32 + Orient / 2;
 			break;
 		case IE_ANI_TWITCH:
-		case IE_ANI_SLEEP:
 			dest.Append("g1");
 			EquipData.Suffix = "g1";
 			Cycle = 40 + Orient / 2;
@@ -2901,12 +2914,12 @@ void CharAnimations::AddHLSuffix(ResRef& dest, unsigned char stance,
 			break;
 
 		case IE_ANI_DIE:
+		case IE_ANI_SLEEP:
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 			Cycle = 24 + offset + Orient / 2;
 			break;
 
-		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			Cycle = 32 + offset + Orient / 2;
 			break;
