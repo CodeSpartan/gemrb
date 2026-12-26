@@ -1659,6 +1659,7 @@ void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apF
 			delay = Distance(Destination, newdest) / std::max<int>(1, Speed);
 		}
 		pro->SetDelay(delay);
+		if (apFlags & APF_CYCLE) pro->ExtFlags |= PEF_CYCLE;
 	}
 
 	if (apFlags & APF_FILL) { // add another bit if it turns out we need more control
