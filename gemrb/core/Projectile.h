@@ -128,7 +128,7 @@ enum class ProjectileState {
 #define APF_SPREAD 16
 //the spread projectile needs gradient colouring,not tint (example:web, counter example: stinking cloud)
 #define APF_PALETTE 32
-//use both animations in the spread
+//use both animations: the secondary one is a ring that runs to the edge, the spread fills the area
 #define APF_BOTH 64
 //more child projectiles
 #define APF_MORE 128
@@ -145,6 +145,8 @@ enum class ProjectileState {
 #define APF_PLAYONCE 8192
 //child projectiles are solid, they don't glow (example: grease, counter example: cloudkill)
 #define APF_OPAQUE 16384
+// half of the filler pieces lie at the edge, the others are spread evenly instead of crowding in the middle
+#define APF_EDGE 32768
 
 struct ConeShape {
 	int minDeg = 0;
@@ -431,7 +433,7 @@ private:
 	void DrawChildren(const Region& screen, BlitFlags flags);
 	void InitExplodingPhase1() const;
 	void SpawnChildren();
-	void SpawnChild(size_t idx, bool firstExplosion, const Point& offset);
+	void SpawnChild(const ResRef& bam, size_t idx, size_t count, int apFlags, bool firstExplosion);
 	void DrawExplosion(const Region& screen, BlitFlags flags);
 	void SpawnFragment(Point& pos) const;
 	void SpawnFragments(const Holder<ProjectileExtension>& extension) const;
