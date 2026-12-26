@@ -206,6 +206,7 @@ struct ProjectileExtension {
 	ieWord DiceCount;
 	ieWord DiceSize;
 	Point tileCoord;
+	ieByte Opacity; // of the spread; 0: blended
 	Gem_Polygon wall;
 };
 
