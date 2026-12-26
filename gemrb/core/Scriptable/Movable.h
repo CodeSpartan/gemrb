@@ -75,6 +75,9 @@ private: // these seem to be sensitive, so get protection
 
 protected:
 	ieDword timeStartStep = 0;
+	// The direction of the last step in hundredths of its length, north-south ones are
+	// foreshortened. The copies of blurred actors trail behind it.
+	Point lastStep;
 	// the # of previous tries to pick up a new walkpath
 	int pathTries = 0;
 	int randomBackoff = 0;
