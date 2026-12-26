@@ -109,7 +109,7 @@ enum class ProjectileState {
 #define PAF_VVC        1024 // played at center
 #define PAF_CONE       2048 //enable cone shape
 #define PAF_NO_WALL    0x1000 //pass through walls; CPROJECTILEAREAFILEFORMAT_FLAGS_IGNORELOS
-#define PAF_TRIGGER_D  0x2000 //delayed trigger (only if animation is over 30); CPROJECTILEAREAFILEFORMAT_FLAGS_CENTERBAMWAIT
+#define PAF_TRIGGER_D  0x2000 //delayed trigger (only if animation is over 30) and first explosion (example: dragon's breath); CPROJECTILEAREAFILEFORMAT_FLAGS_CENTERBAMWAIT
 #define PAF_DELAY      0x4000 // CPROJECTILEAREAFILEFORMAT_FLAGS_FORCEINITIALDELAY
 #define PAF_AFFECT_ONE 0x8000 // CPROJECTILEAREAFILEFORMAT_FLAGS_ONETARGETONLY
 
@@ -128,7 +128,7 @@ enum class ProjectileState {
 #define APF_SPREAD 16
 //the spread projectile needs gradient colouring,not tint (example:web, counter example: stinking cloud)
 #define APF_PALETTE 32
-//use both animations in the spread
+//use both animations: the secondary one is a ring that runs to the edge, the spread fills the area
 #define APF_BOTH 64
 //more child projectiles
 #define APF_MORE 128
@@ -140,9 +140,17 @@ enum class ProjectileState {
 #define APF_COUNT_HD 1024
 //target flag enemy ally switched
 #define APF_INVERT_TARGET 2048
-//tiled AoE animation
+//tiled AoE animation (in cones: rows of 1, 2, 3 ... copies)
 #define APF_TILED    4096
 #define APF_PLAYONCE 8192
+//child projectiles are solid, they don't glow (example: grease, counter example: cloudkill)
+#define APF_OPAQUE 16384
+// half of the filler pieces lie at the edge, the others are spread evenly instead of crowding in the middle
+#define APF_EDGE 32768
+// the filler pieces differ, each uses a random cycle (example: entangle, counter example: web)
+#define APF_CYCLE 65536
+// the filler pieces fall from the sky, see UpdateFall (example: meteor swarm)
+#define APF_FALL 131072
 
 struct ConeShape {
 	int minDeg = 0;
@@ -206,6 +214,7 @@ struct ProjectileExtension {
 	ieWord DiceCount;
 	ieWord DiceSize;
 	Point tileCoord;
+	ieByte Opacity; // of the spread; 0: blended
 	Gem_Polygon wall;
 };
 
@@ -427,8 +436,11 @@ private:
 	void DrawTravel(const Region& screen, BlitFlags flags);
 	void DrawChildren(const Region& screen, BlitFlags flags);
 	void InitExplodingPhase1() const;
+	void SpawnConeTiles();
 	void SpawnChildren();
-	void SpawnChild(size_t idx, bool firstExplosion, const Point& offset);
+	void SpawnChild(const ResRef& bam, size_t idx, size_t count, int apFlags, bool firstExplosion);
+	void SetupChild(Projectile& child) const;
+	void UpdateFall(int age);
 	void DrawExplosion(const Region& screen, BlitFlags flags);
 	void SpawnFragment(Point& pos) const;
 	void SpawnFragments(const Holder<ProjectileExtension>& extension) const;

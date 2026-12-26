@@ -157,17 +157,17 @@ bool VEFObject::UpdateDrawingState(int orientation)
 	return false;
 }
 
-void VEFObject::Draw(const Region& vp, const Color& p_tint, int height, BlitFlags flags) const
+void VEFObject::Draw(const Region& vp, const Color& p_tint, BlitFlags flags) const
 {
 	for (const auto& entry : drawQueue) {
 		switch (entry->type) {
 			case VEFTypes::BAM:
 			case VEFTypes::VVC:
-				entry->sptr->Draw(vp, p_tint, height, flags);
+				entry->sptr->Draw(vp, p_tint, flags);
 				break;
 			case VEFTypes::_2DA:
 			case VEFTypes::VEF:
-				entry->vptr->Draw(vp, p_tint, height, flags);
+				entry->vptr->Draw(vp, p_tint, flags);
 				break;
 			default:
 				break;
@@ -258,20 +258,6 @@ void VEFObject::LoadVEF(DataStream* stream)
 	for (i = 0; i < count2; i++) {
 		ReadEntry(stream);
 	}
-}
-
-std::unique_ptr<ScriptedAnimation> VEFObject::GetSingleObjectUptr()
-{
-	std::unique_ptr<ScriptedAnimation> sca;
-	if (SingleObject) {
-		if (!entries.empty()) {
-			ScheduleEntry& entry = entries[0];
-			if (entry.type == VEFTypes::VVC || entry.type == VEFTypes::BAM) {
-				sca = std::move(entry.sptr);
-			}
-		}
-	}
-	return sca;
 }
 
 ScriptedAnimation* VEFObject::GetSingleObject()

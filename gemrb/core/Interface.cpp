@@ -1492,6 +1492,8 @@ static const EnumArray<GFFlags, StringView> game_flags {
 	"GreyDisabledControls", // GFFlags::GREY_DISABLED_CONTROLS
 	"NameEveryoneOnTab", // GFFlags::NAME_EVERYONE_ON_TAB
 	"OrderedKnownSpells", // GFFlags::ORDERED_KNOWN_SPELLS
+	"SleepersTwitch", // GFFlags::SLEEPERS_TWITCH
+	"MirrorImagesInLine", // GFFlags::MIRROR_IMAGES_IN_LINE
 };
 
 /** Loads gemrb.ini */
@@ -3423,7 +3425,7 @@ bool Interface::ResolveRandomItem(CREItem* itm) const
 			}
 			// try detecting malformed / placeholder items, present in iwd2
 			gamedata->FreeItem(item, itm->ItemResRef, false);
-			return item->ItemName != ieStrRef::INVALID || item->ItemNameIdentified != ieStrRef::INVALID || item->ItemType || item->GetExtHeader(0);
+			return item->ItemName != ieStrRef::INVALID || item->ItemNameIdentified != ieStrRef::INVALID || item->ItemType || item->GetExtHeader(0) || !item->equipping_features.empty();
 		}
 
 		ResRef pickedItem = pickFromRow(itm->ItemResRef);

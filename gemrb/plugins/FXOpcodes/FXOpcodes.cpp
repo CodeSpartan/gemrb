@@ -859,7 +859,6 @@ static void RegisterCoreOpcodes(const CoreSettings&)
 
 #define STONE_GRADIENT     72 // also used for petrification
 #define IWD_STONE_GRADIENT 14 // for stoneskin, not petrification
-#define ICE_GRADIENT       71
 static const ieDword fullstone[7] = { STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT };
 static const ieDword iwdfullstone[7] = { IWD_STONE_GRADIENT, IWD_STONE_GRADIENT, IWD_STONE_GRADIENT, IWD_STONE_GRADIENT, IWD_STONE_GRADIENT, IWD_STONE_GRADIENT, IWD_STONE_GRADIENT };
 
@@ -1333,7 +1332,8 @@ int fx_set_color_pulse_rgb(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	EffectQueue::HackColorEffects(target, fx);
 	ieDword location = fx->Parameter2 & 0xff;
 	int speed = (fx->Parameter2 >> 16) & 0xFF;
-	target->SetColorMod(location, RGBModifier::ADD, speed, Color::FromBGRA(fx->Parameter1));
+	// without a speed it is a steady glow
+	target->SetColorMod(location, RGBModifier::ADD, speed ? speed : -2, Color::FromBGRA(fx->Parameter1));
 
 	return FX_APPLIED;
 }
@@ -1342,7 +1342,7 @@ int fx_set_color_pulse_rgb(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 int fx_set_color_pulse_rgb_global(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	int speed = (fx->Parameter2 >> 16) & 0xFF;
-	target->SetColorMod(0xff, RGBModifier::ADD, speed, Color::FromBGRA(fx->Parameter1));
+	target->SetColorMod(0xff, RGBModifier::ADD, speed ? speed : -2, Color::FromBGRA(fx->Parameter1));
 
 	return FX_APPLIED;
 }
@@ -1786,18 +1786,19 @@ int fx_set_invisible_state(Scriptable* Owner, Actor* target, Effect* fx)
 		HandleBonus(target, IE_SAVEVSSPELL, 4, fx->TimingMode);
 	}
 
+	// party members fade back and forth between 40% and 80% translucency
 	ieDword Trans = fx->Parameter4;
 	if (fx->Parameter3) {
-		if (Trans >= 240) {
+		if (Trans >= 204) {
 			fx->Parameter3 = 0;
 		} else {
-			Trans += 4;
+			Trans += 5;
 		}
 	} else {
-		if (Trans <= 160) {
+		if (Trans <= 102) {
 			fx->Parameter3 = 1;
 		} else {
-			Trans -= 4;
+			Trans -= 5;
 		}
 	}
 	fx->Parameter4 = Trans;
@@ -3582,7 +3583,10 @@ int fx_protection_spelllevel(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	int value = fx->Parameter1;
 	if (value <= 9) {
-		STAT_BIT_OR(IE_MINORGLOBE, 1 << value);
+		// bit 0 shows the globe, so level 0 must not set it
+		if (value > 0) {
+			STAT_BIT_OR(IE_MINORGLOBE, 1 << value);
+		}
 		STAT_BIT_OR(IE_IMMUNITY, IMM_LEVEL);
 		return FX_APPLIED;
 	}
@@ -4399,6 +4403,8 @@ static void CopyPolymorphStats(Actor* source, Actor* target)
 	for (size_t i = 0; i < polystats.size(); ++i) {
 		target->polymorphCache->stats[i] = source->Modified[polystats[i]];
 	}
+	auto& colors = target->polymorphCache->colors;
+	std::copy_n(&source->Modified[IE_COLORS], colors.size(), colors.begin());
 	// reset stance since some polymorph targets don't have conjuration animations
 	// eg. spin141 from iwd1
 	target->SetStance(IE_ANI_AWAKE);
@@ -4459,6 +4465,10 @@ int fx_polymorph(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		for (size_t i = 0; i < polystats.size(); ++i) {
 			target->SetStat(polystats[i], target->polymorphCache->stats[i], 1);
 		}
+	}
+	// only the colours of the body, held items keep theirs
+	for (ieDword i = 0; i < target->polymorphCache->colors.size(); ++i) {
+		target->SetColor(i, target->polymorphCache->colors[i]);
 	}
 
 	return FX_APPLIED;
@@ -4568,13 +4578,7 @@ int fx_display_string(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 int fx_casting_glow(Scriptable* Owner, Actor* target, Effect* fx)
 {
 	if (fx->Parameter2 < gamedata->castingGlows.size()) {
-		// check if we're in SpellCastEffect mode for iwd2
-		ResRef& animRef = gamedata->castingGlows[fx->Parameter2];
-		if (fx->Parameter4) {
-			animRef = gamedata->castingHits[fx->Parameter2];
-		}
-
-		auto sca = gamedata->GetScriptedAnimation(animRef, false);
+		auto sca = gamedata->GetScriptedAnimation(gamedata->castingGlows[fx->Parameter2], false);
 		//remove effect if animation doesn't exist
 		if (!sca) {
 			return FX_NOT_APPLIED;
@@ -4995,24 +4999,13 @@ int fx_play_movie(Scriptable* /*Owner*/, Actor* /*target*/, Effect* fx)
 // 0x99 Overlay:Sanctuary
 // iwd and bg are a bit different, but we solve the whole stuff in a single opcode
 // ees added external resource support to overlay opcodes, which we handle in Actor (OverrideVVC)
-int fx_set_sanctuary_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
+int fx_set_sanctuary_state(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 {
-	static const ieDword fullwhite[7] = { ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT };
-
 	// don't set the state twice
 	// SetSpellState will also check if it is already set first
 	if (target->SetSpellState(SS_SANCTUARY)) return FX_NOT_APPLIED;
 
-	if (!fx->Parameter2) {
-		fx->Parameter2 = 1;
-	}
-	// this effect needs the pcf to be ran immediately, but we do it manually
-	STAT_SET(IE_SANCTUARY, fx->Parameter2);
-	//a rare event, but this effect gives more in bg2 than in iwd2
-	//so we use this flag
-	if (!core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->SetLockedPalette(fullwhite);
-	}
+	target->SetOverlay(OV_SANCTUARY);
 	return FX_APPLIED;
 }
 
@@ -6154,7 +6147,6 @@ int fx_play_visual_effect(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			}
 			return FX_APPLIED;
 		}
-		if (!fx->FirstApply) return FX_NOT_APPLIED;
 	}
 
 	auto sca = gamedata->GetScriptedAnimation(fx->Resource, false);
@@ -6164,7 +6156,13 @@ int fx_play_visual_effect(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		return FX_NOT_APPLIED;
 	}
 
-	if (fx->TimingMode != FX_DURATION_INSTANT_PERMANENT) {
+	// it was already played, only the looping ones on a target are still needed, for example after loading
+	if (fx->Parameter2 && !fx->FirstApply && (fx->Parameter2 == 2 || !(sca->SequenceFlags & IE_VVC_LOOP))) {
+		return FX_NOT_APPLIED;
+	}
+
+	// worn and other permanent effects have no end, so their duration means nothing
+	if (fx->TimingMode == FX_DURATION_INSTANT_LIMITED || fx->TimingMode == FX_DURATION_ABSOLUTE) {
 		sca->SetDefaultDuration(fx->Duration - core->GetGame()->GameTime);
 		if (!(sca->SequenceFlags & IE_VVC_LOOP) && sca->anims[P_HOLD * MAX_ORIENT]) {
 			// shorten effect duration to match vvc; Duration is sensible only for looping or frozen looping vvcs
@@ -6174,6 +6172,10 @@ int fx_play_visual_effect(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	if (fx->Parameter2 == 1) {
 		//play over target (sticky)
 		sca->SetEffectOwned(true);
+		// only those with a positive offset are in front, eg. half of the blades of a blade barrier
+		if (!sca->YOffset) {
+			sca->MoveBehind();
+		}
 		target->AddVVCell(std::move(sca));
 		return FX_APPLIED;
 	}
@@ -6184,7 +6186,8 @@ int fx_play_visual_effect(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		// used for example in Horror, where you want only one screaming face at the target location, not all secondaries #198
 		// (both the main and secondary projectiles carry this effect with the same resource)
 		// BUT child pros shouldn't actually draw this, since their timing is not in sync and the last few frames will then flicker, as each copy ends
-		if (!fx->Source.IsZero()) {
+		// the source of effects on the caster is the caster, but eg. the head of Dragon's Breath belongs to the target point
+		if (!fx->Source.IsZero() && fx->Target != FX_TARGET_SELF) {
 			if (map->HasVVCCell(fx->Resource, fx->Source)) {
 				return FX_NOT_APPLIED;
 			}
@@ -8319,14 +8322,32 @@ int fx_iwd_visual_spell_hit(Scriptable* Owner, Actor* target, Effect* fx)
 	} else {
 		pro = core->GetProjectileServer()->GetProjectileByIndex(0x1001 + fx->Parameter2);
 	}
-	pro->SetCaster(fx->CasterID, fx->CasterLevel);
 
-	if (target && !fx->Parameter4) {
-		// I believe the spell hit projectiles don't follow anyone
-		map->AddProjectile(std::move(pro), target->Pos, target->GetGlobalID(), true);
+	// I believe the spell hit projectiles don't follow anyone
+	Point pos = target && !fx->Parameter4 ? target->Pos : fx->Pos;
+	// they are on the ground (no caster, so ZPos is 0) and in front of the target
+	// these hardcoded a -100 y offset to be behind it:
+	// 69 RIGHTEOUS_WRATH_OF_THE_FAITHFUL_GROUND
+	// 74 BLADE_BARRIER_BACK
+	// 76 CIRCLE_OF_BONES_BACK
+	// 98 UNDEAD_WARD
+	// 104 MONSTER_SUMMONING_CIRCLE
+	// 105 ANIMAL_SUMMONING_CIRCLE
+	// 106 EARTH_SUMMONING_CIRCLE
+	// 107 FIRE_SUMMONING_CIRCLE
+	// 108 WATER_SUMMONING_CIRCLE
+	if (pro->ExtFlags & PEF_BACKGROUND) {
+		pos.y -= 100;
 	} else {
-		map->AddProjectile(std::move(pro), fx->Pos, fx->Pos);
+		pos.y += pro->ExtFlags & PEF_PILLAR ? 13 : 1;
 	}
+
+	if (target && pro->ExtFlags & PEF_RGB) {
+		// starts at full strength
+		int duration = 2 * pro->ColorSpeed;
+		target->SetColorMod(0xff, RGBModifier::ADD, duration, pro->RGB, duration);
+	}
+	map->AddProjectile(std::move(pro), pos, pos);
 	return FX_NOT_APPLIED;
 }
 

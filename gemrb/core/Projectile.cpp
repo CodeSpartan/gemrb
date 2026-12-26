@@ -33,6 +33,15 @@ static const ieByte SixteenToFive2[MAX_ORIENT] = { 0, 1, 2, 3, 4, 3, 2, 1, 0, 1,
 
 static ProjectileServer* server = nullptr;
 
+static const Color& GetTint(uint8_t gradient)
+{
+	const auto& pal32 = core->GetPalette32(gradient);
+	const Color& middle = pal32[PALSIZE / 2];
+	// only pst has 32 shades, the others 12 and then empty (black) entries
+	// bg2 tints its clouds with the brightest shade
+	return middle.r + middle.g + middle.b == 0 ? pal32[0] : middle;
+}
+
 Projectile::Projectile() noexcept
 {
 	if (!server) {
@@ -267,7 +276,7 @@ void Projectile::Setup()
 		//(works for delaying triggers too)
 		//getting the explosion count here, so an absent caster won't cut short
 		//on the explosion count
-		if (Extension->AFlags & PAF_DELAY) {
+		if (Extension->AFlags & (PAF_DELAY | PAF_TRIGGER_D)) {
 			extensionDelay = Extension->Delay;
 		} else {
 			extensionDelay = 0;
@@ -277,13 +286,7 @@ void Projectile::Setup()
 
 	//set any static tint
 	if (ExtFlags & PEF_TINT) {
-		uint8_t idx = PALSIZE / 2;
-		const auto& pal32 = core->GetPalette32(Gradients[0]);
-		const Color& tmpColor = pal32[idx];
-		// PALSIZE is usually 12, but pst has it at 32, which is now the default, so make sure we're not trying to read an empty (black) entry
-
-		if (tmpColor.r + tmpColor.g + tmpColor.b == 0) idx = 6;
-		StaticTint(pal32[idx]);
+		StaticTint(GetTint(Gradients[0]));
 	}
 
 	travelData.anim = CreateAnimations(BAMRes1, Seq1);
@@ -318,6 +321,17 @@ void Projectile::Setup()
 		SetupPalette(travelData.anim, palette, Gradients);
 	} else {
 		palette = gamedata->GetPalette(PaletteRes);
+	}
+
+	if (travelData.flags & TravelData::PTF_TRANS && core->HasFeature(GFFlags::IWD_MAP_DIMENSIONS)) {
+		// they don't add its light
+		if (palette) {
+			palette = MakeHolder<Palette>(*palette);
+		} else {
+			GetPaletteCopy(travelData.anim, palette);
+		}
+		if (palette) palette->SetBrightnessAsOpacity();
+		travelData.flags &= ~TravelData::PTF_TRANS_BLEND;
 	}
 
 	if (travelData.flags & TravelData::PTF_LIGHT) {
@@ -659,8 +673,7 @@ int Projectile::AddTrail(const ResRef& BAM, const ieByte* pal) const
 
 	if (pal) {
 		if (ExtFlags & PEF_TINT) {
-			const auto& pal32 = core->GetPalette32(pal[0]);
-			sca->Tint = pal32[PALSIZE / 2];
+			sca->Tint = GetTint(pal[0]);
 			sca->Transparency |= BlitFlags::COLOR_MOD;
 		} else {
 			for (int i = 0; i < 7; i++) {
@@ -1443,7 +1456,19 @@ void Projectile::Draw(const Region& viewport, BlitFlags flags)
 void Projectile::UpdateChildren()
 {
 	for (auto it = children.begin(); it != children.end();) {
+		if (it->state == ProjectileState::NEW) {
+			// the explosion hasn't reached its place yet
+			if (it->extensionDelay-- > 0) {
+				++it;
+				continue;
+			}
+			SetupChild(*it);
+			it->SetDelay(Extension->Delay ? Extension->Delay : int(it->travelData.anim[it->Orientation].GetFrameCount()));
+		}
 		it->Update();
+		if (Extension->APFlags & APF_FALL) {
+			it->UpdateFall(Extension->Delay - it->extensionDelay);
+		}
 		if (it->IsStillIntact()) {
 			++it;
 		} else {
@@ -1496,26 +1521,16 @@ void Projectile::InitExplodingPhase1() const
 		return;
 	}
 
-	std::unique_ptr<ScriptedAnimation> vvc;
 	auto vef = gamedata->GetVEFObject(Extension->VVCRes, false);
-	if (vef) {
-		if (vef->GetSingleObject()) {
-			vvc = vef->GetSingleObjectUptr();
-		} else {
-			vef.reset();
-		}
-	} else {
-		vvc = gamedata->GetScriptedAnimation(Extension->VVCRes, false);
-	}
-	if (!vvc) {
-		return;
-	}
+	if (!vef) return;
+
+	ScriptedAnimation* vvc = vef->GetSingleObject();
+	if (!vvc) return;
 
 	if (Extension->APFlags & APF_VVCPAL) {
 		// if the palette is used as tint (as opposed to clown colorset) tint the vvc
 		if (Extension->APFlags & APF_TINT) {
-			const auto& pal32 = core->GetPalette32(Extension->ExplColor);
-			vvc->Tint = pal32[PALSIZE / 2];
+			vvc->Tint = GetTint(Extension->ExplColor);
 			vvc->Transparency |= BlitFlags::COLOR_MOD;
 		} else {
 			vvc->SetPalette(Extension->ExplColor);
@@ -1536,12 +1551,8 @@ void Projectile::InitExplodingPhase1() const
 		vvc->PlayOnce();
 	}
 
-	vvc->SetBlend();
-	if (vef) {
-		area->AddVVCell(std::move(vef));
-	} else {
-		area->AddVVCell(std::move(vvc));
-	}
+	if (!(Extension->APFlags & APF_OPAQUE)) vvc->SetBlend();
+	area->AddVVCell(std::move(vef));
 
 	// bg2 comet has the explosion split into two vvcs, with just a starting cycle difference
 	// until we actually need two vvc fields in the extension, let's just hack around it
@@ -1556,19 +1567,56 @@ void Projectile::InitExplodingPhase1() const
 	}
 }
 
-constexpr Point ZeroPoint;
-void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset)
+void Projectile::SetupChild(Projectile& child) const
 {
-	int apFlags = Extension->APFlags;
-	ResRef tmp = Extension->Spread;
-	if (apFlags & APF_BOTH && RandomFlip()) {
-		tmp = Extension->Secondary;
+	child.Update();
+
+	if (Extension->APFlags & APF_FALL) {
+		auto af = gamedata->GetFactoryResourceAs<const AnimationFactory>(child.BAMRes1, IE_BAM_CLASS_ID);
+		child.Aim = 3;
+		if (af) child.travelData.anim = child.CreateCompositeAnimation(*af, 0);
 	}
 
+	if (Extension->Opacity) {
+		child.GetPaletteCopy(child.travelData.anim, child.palette);
+		if (child.palette) child.palette->SetOpacity(Extension->Opacity);
+	}
+}
+
+// eg. ice and meteors appear in the air (first cycle), fall down (second cycle) and hit the ground (third cycle)
+void Projectile::UpdateFall(int age)
+{
+	constexpr int height = 200;
+	constexpr int speed = 20;
+	constexpr int period = 50; // with a short break at the end
+
+	int step = age % period;
+	int onset = int(travelData.anim[0].GetFrameCount());
+	int fall = height / speed;
+	int phase = 0;
+	ZPos = height;
+	if (step >= onset + fall) {
+		phase = 2;
+		step -= onset + fall;
+		ZPos = 0;
+	} else if (step >= onset) {
+		phase = 1;
+		step -= onset;
+		ZPos = height - step * speed;
+	}
+	// there is no fourth cycle, so nothing is drawn during the break
+	if (step >= int(travelData.anim[phase].GetFrameCount())) phase = 3;
+	SetOrientation(orient_t(phase), false);
+	travelData.anim[phase].SetFrame(step);
+}
+
+void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apFlags, bool firstExplosion)
+{
 	// create a custom projectile with single traveling effect
 	auto pro = server->CreateDefaultProjectile((unsigned int) ~0);
 	// not setting Caster, so we target the ground (ZPos 0)
-	pro->BAMRes1 = tmp;
+	pro->SFlags &= ~PSF_FLYING;
+	pro->BAMRes1 = bam;
 	pro->SetEffects(EffectQueue());
 
 	if (ExtFlags & PEF_TRAIL) {
@@ -1576,36 +1624,49 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	}
 	// bg2 cone of cold of course has Aim set to "don't orient" ...
 	// perhaps all PAF_CONE should take Aim into account?
-	if (tmp == "SPCCOLDL") pro->Aim = 5;
-	// it also spawned several children for the same direction slightly shifted
-	// some of them appeared later, some not
-	// we just emulate some of this mess
-	if (firstExplosion && tmp == "SPCCOLDL") {
-		orient_t face = GetOrient(Pos, Destination);
-		Point followerOffset;
-		for (int i = 1; i <= 4; ++i) {
-			followerOffset = OrientedOffset(face, 9 * i);
-			SpawnChild(idx, false, followerOffset);
-		}
-	}
+	if (bam == "SPCCOLDL") pro->Aim = 5;
+	// the flames of a fireball grow while they fly, there are pictures for every direction
+	bool flames = bam == "SPFLAMES" || bam == "SPRDRASI";
+	if (flames) pro->Aim = 9;
 
 	// calculate the child projectile's target point, it is either
-	// a perimeter or an inside point of the explosion radius
+	// a perimeter or an inside point of the explosion area,
+	// an ellipse like the area that is affected (see Feet2Pixels)
 	int rad = Extension->ExplosionRadius;
 	Point newdest;
 	if (apFlags & APF_FILL) {
-		rad = RAND(1, rad);
+		if (!(apFlags & APF_EDGE)) {
+			rad = RAND(1, rad);
+		} else if (RAND(0, 1)) {
+			rad = int(std::sqrt(RAND(1, rad * rad)));
+		} else {
+			rad = RAND(rad * 7 / 8, rad);
+		}
 	}
 	int max = 360;
 	int add = 0;
-	if (Extension->AFlags & PAF_CONE) {
+	bool isCone = (Extension->AFlags & PAF_CONE) != 0;
+	if (isCone) {
 		max = Extension->ConeWidth;
 		add = (Orientation * 45 - max) / 2;
 	}
-	max = RAND(1, max ? max : 90) + add;
-	float_t degree = max * M_PI / 180;
+	if (!max) max = 90;
+	float_t degree = add;
+	if (isCone || apFlags & APF_FILL) {
+		degree += RAND(1, max);
+	} else {
+		// a closed ring
+		degree += float_t(max * idx) / count;
+	}
+	degree *= M_PI / 180;
 	newdest.x = (int) -(rad * std::sin(degree));
-	newdest.y = (int) (rad * std::cos(degree));
+	newdest.y = (int) (rad * std::cos(degree) * 3 / 4);
+	Point start = Pos;
+	if (isCone && rad && !(apFlags & APF_FILL)) {
+		// not all pieces of a cone start at the same time
+		int lead = RAND(0, 100);
+		start += Point(newdest.x * lead / rad, newdest.y * lead / rad);
+	}
 	newdest += Destination;
 
 	// these fields and flags are always inherited by all children
@@ -1614,6 +1675,8 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	pro->RGB = RGB;
 	pro->ColorSpeed = ColorSpeed;
 
+	// eg. stars, ice and meteors come down when the explosion passes, see UpdateChildren
+	bool falling = apFlags & APF_FILL && (apFlags & APF_FALL || !Extension->Delay);
 	if (apFlags & APF_FILL) {
 		// a bit of difference in case crowding is needed
 		// make this a separate flag if speed difference
@@ -1628,7 +1691,11 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 		//if(ExtFlags&PEF_FREEZE) {
 		delay += Extension->Delay;
 		//}
+		if (falling) {
+			delay = Distance(Destination, newdest) / std::max<int>(1, Speed);
+		}
 		pro->SetDelay(delay);
+		if (apFlags & APF_CYCLE) pro->ExtFlags |= PEF_CYCLE;
 	}
 
 	if (apFlags & APF_FILL) { // add another bit if it turns out we need more control
@@ -1642,27 +1709,44 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	if (apFlags & APF_SCATTER) {
 		pro->MoveTo(area, newdest);
 	} else {
-		pro->MoveTo(area, Pos + offset);
+		pro->MoveTo(area, start);
 	}
 	pro->SetTarget(newdest);
+	unsigned int distance = Distance(Destination, newdest);
+	if (distance && !(apFlags & APF_FILL)) {
+		// speeds are horizontal, reaching the edge above or below takes as long as at the sides
+		size_t size = pro->path.Size();
+		std::vector<PathNode> nodes(size * rad / distance);
+		for (size_t i = 0; i < nodes.size(); ++i) {
+			nodes[i] = pro->path.GetStep(i * size / nodes.size());
+		}
+		pro->path.nodes = std::move(nodes);
+	}
 
 	// sets up the gradient color for the explosion animation
 	if (apFlags & (APF_PALETTE | APF_TINT)) {
 		pro->SetGradient(Extension->ExplColor, !(apFlags & APF_PALETTE));
 	}
-	// i'm unsure if we need blending for all anims or just the tinted ones
-	// FIXME: this seems suspect
-	pro->travelData.flags |= TravelData::PTF_TRANS;
-	if (!(ExtFlags & PEF_CYCLE) || (ExtFlags & PEF_RANDOM)) {
+	if (!Extension->Opacity && !(apFlags & APF_OPAQUE)) {
+		pro->travelData.flags |= TravelData::PTF_TRANS;
+	}
+	if (!flames && !falling && (!(ExtFlags & PEF_CYCLE) || (ExtFlags & PEF_RANDOM))) {
 		pro->ExtFlags |= PEF_RANDOM;
 	}
 
-	pro->Update();
+	if (!falling) SetupChild(*pro);
+
+	if (flames) {
+		// they are fully grown when they reach the edge
+		for (auto& anim : pro->travelData.anim) {
+			anim.fps = 2 * ANI_DEFAULT_FRAMERATE;
+		}
+	}
 
 	// currently needed by bg2/how Web (less obvious in bg1)
 	// the original hardcoded a cycle switch to 1 or 2 at random when reaching the end, which results in the same frame
 	// TODO: original behaviour was to repeat individually (per-child) not as a whole
-	if (pro->travelData.anim[0] && Extension->APFlags & APF_PLAYONCE) {
+	if (pro->travelData.anim[0] && apFlags & APF_PLAYONCE) {
 		// set on all orients while we don't force one for single-orientation animations (see CreateOrientedAnimations)
 		for (auto& anim : pro->travelData.anim) {
 			anim.flags |= Animation::Flags::Once;
@@ -1672,21 +1756,68 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	children.push_back(std::move(*pro));
 }
 
+// the cones of bg1 are made of rows with 1, 2, 3 ... copies of the animation side by side
+void Projectile::SpawnConeTiles()
+{
+	int size = Extension->tileCoord.x;
+	int rows = std::max(1, Extension->ExplosionRadius / size);
+	const auto alongEdge = [size](int orientation, int steps) {
+		float_t angle = orientation * M_PI / 8;
+		return Point(int(-size * steps * std::sin(angle)), int(size * steps * std::cos(angle)));
+	};
+
+	for (int row = 0; row < rows; ++row) {
+		for (int tile = 0; tile <= row; ++tile) {
+			auto pro = server->CreateDefaultProjectile((unsigned int) ~0);
+			pro->BAMRes1 = Extension->Spread;
+			pro->SetEffects(EffectQueue());
+			pro->Aim = Aim;
+			pro->SetDelay(Extension->Delay);
+			if (Extension->APFlags & APF_PALETTE) {
+				pro->SetGradient(Extension->ExplColor, false);
+			}
+			if (!(Extension->APFlags & APF_OPAQUE)) {
+				pro->travelData.flags |= TravelData::PTF_TRANS;
+			}
+
+			Point pos = Pos + alongEdge(Orientation - 1, row - tile) + alongEdge(Orientation + 1, tile);
+			pro->MoveTo(area, pos);
+			pro->SetTarget(pos);
+			pro->Orientation = pro->NewOrientation = Orientation;
+			// at the height of the hands
+			pro->SFlags &= ~PSF_FLYING;
+			pro->SetCaster(Caster, Level);
+			pro->Update();
+			children.push_back(std::move(*pro));
+		}
+	}
+}
+
 void Projectile::SpawnChildren()
 {
 	// returns if the explosion animation is fake coloured
 
 	int apFlags = Extension->APFlags;
 	bool isCone = (Extension->AFlags & PAF_CONE) != 0;
+	if (isCone && apFlags & APF_TILED) {
+		SpawnConeTiles();
+		return;
+	}
+
 	// zero cone width means single line area of effect
 	size_t childCount = 1;
+	size_t ringCount = 1;
 	if (!isCone || Extension->ConeWidth) {
 		childCount = (Extension->ExplosionRadius + 15) / 16;
+		ringCount = childCount;
 		// more sprites if the whole area needs to be filled
 		if (apFlags & APF_FILL) childCount *= 2;
 		if (apFlags & APF_SPREAD) childCount *= 2;
 		if (apFlags & APF_BOTH) childCount /= 2; //intentionally decreases
-		if (apFlags & APF_MORE) childCount *= 2;
+		if (apFlags & APF_MORE) {
+			childCount *= 2;
+			ringCount *= 2;
+		}
 	}
 
 	// expire children, so they don't accumulate
@@ -1694,21 +1825,25 @@ void Projectile::SpawnChildren()
 	bool firstExplosion = true;
 	if (apFlags & APF_FILL) {
 		children.clear();
-		if (childLocations.size() == childCount) {
+		if (childLocations.size() == childCount && !(apFlags & APF_FALL)) {
 			firstExplosion = false;
+			// eg. web and storm of vengeance shouldn't explode outward in subsequent applications
+			apFlags |= APF_SCATTER;
 		} else {
 			childLocations.clear();
 		}
 	}
 
 	for (size_t i = 0; i < childCount; ++i) {
-		SpawnChild(i, firstExplosion, ZeroPoint);
+		SpawnChild(Extension->Spread, i, childCount, apFlags, firstExplosion);
 	}
 
-	// switch fill to scatter after the first time
-	// eg. web and storm of vengeance shouldn't explode outward in subsequent applications
-	if (apFlags & APF_FILL) {
-		Extension->APFlags |= APF_SCATTER;
+	// a ring of the other animation runs from the center to the edge, where it vanishes
+	if (apFlags & APF_FILL && apFlags & APF_BOTH && Extension->Secondary && firstExplosion) {
+		int ringFlags = apFlags & ~(APF_FILL | APF_SCATTER | APF_PLAYONCE);
+		for (size_t i = 0; i < ringCount; ++i) {
+			SpawnChild(Extension->Secondary, i, ringCount, ringFlags, firstExplosion);
+		}
 	}
 }
 
@@ -1973,33 +2108,35 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 		return;
 	}
 
-	if (ExtFlags & PEF_LINE) {
-		DrawLine(viewport, face, flags);
-		return;
-	}
-
-	if (shadowAnim[face]) {
+	if (!(ExtFlags & PEF_LINE) && shadowAnim[face]) {
 		Holder<Sprite2D> frame = shadowAnim[face].NextFrame();
 		Draw(frame, pos, flags, tint2);
 	}
 
 	pos.y -= ZPos;
 
-	if (travelData.flags & TravelData::PTF_TRANS) {
-		flags |= BlitFlags::ONE_MINUS_DST;
+	switch (travelData.flags & TravelData::PTF_TRANS_BLEND) {
+		case TravelData::PTF_TRANS:
+			flags |= BlitFlags::ONE_MINUS_DST;
+			break;
+		case TravelData::PTF_BLEND:
+			flags |= BlitFlags::DST;
+			break;
+		case TravelData::PTF_TRANS_BLEND:
+			flags |= BlitFlags::SRC;
+			break;
 	}
-	if (travelData.flags & TravelData::PTF_BLEND) {
-		flags |= BlitFlags::DST;
-	}
-	if (travelData.flags & TravelData::PTF_TRANS_BLEND) {
-		flags |= BlitFlags::SRC;
+
+	if (ExtFlags & PEF_LINE) {
+		DrawLine(viewport, face, flags);
+		return;
 	}
 
 	if (ExtFlags & PEF_PILLAR) {
 		//draw all frames simultaneously on top of each other
 		for (int i = 0; i < Aim; i++) {
 			if (travelData.anim[i]) {
-				Holder<Sprite2D> frame = travelData.anim[i].NextFrame();
+				Holder<Sprite2D> frame = i ? travelData.anim[i].GetSyncedNextFrame(travelData.anim[0]) : travelData.anim[0].NextFrame();
 				Draw(frame, pos, flags, tint2);
 				pos.y -= frame->Frame.y;
 			}
