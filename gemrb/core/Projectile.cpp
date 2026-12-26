@@ -2268,6 +2268,11 @@ void Projectile::SetupZPos()
 	if (ZPos != int(ProHeights::Dragon) && SFlags & PSF_FLYING) {
 		ZPos = int(ProHeights::Normal);
 	}
+
+	// insects, some traps and iwd chain lightning stay on the ground; the pst files don't set the flag reliably
+	if (Extension && !(SFlags & PSF_FLYING) && !(ExtFlags & PEF_LINE) && !core->HasFeature(GFFlags::PST_STATE_FLAGS)) {
+		ZPos = 0;
+	}
 }
 
 void Projectile::SetIdentifiers(const ResRef& resref, size_t idx)
