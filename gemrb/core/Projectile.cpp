@@ -337,7 +337,8 @@ void Projectile::Setup()
 		travelData.flags &= ~TravelData::PTF_TRANS_BLEND;
 	}
 
-	if (travelData.flags & TravelData::PTF_LIGHT) {
+	// iwd and iwd2 don't draw it
+	if (travelData.flags & TravelData::PTF_LIGHT && !core->HasFeature(GFFlags::IWD_MAP_DIMENSIONS)) {
 		light = CreateLight(Size(LightX, LightY), LightZ);
 	}
 
@@ -2192,7 +2193,7 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 	}
 
 	if (light) {
-		Draw(light, pos, BlitFlags::NONE, tint2);
+		Draw(light, pos, BlitFlags::DST, tint2);
 	}
 
 	if (ExtFlags & PEF_POP) {
