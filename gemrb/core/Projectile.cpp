@@ -1456,6 +1456,15 @@ void Projectile::Draw(const Region& viewport, BlitFlags flags)
 void Projectile::UpdateChildren()
 {
 	for (auto it = children.begin(); it != children.end();) {
+		if (it->state == ProjectileState::NEW) {
+			// the explosion hasn't reached its place yet
+			if (it->extensionDelay-- > 0) {
+				++it;
+				continue;
+			}
+			SetupChild(*it);
+			it->SetDelay(int(it->travelData.anim[it->Orientation].GetFrameCount()));
+		}
 		it->Update();
 		if (it->IsStillIntact()) {
 			++it;
@@ -1555,6 +1564,16 @@ void Projectile::InitExplodingPhase1() const
 	}
 }
 
+void Projectile::SetupChild(Projectile& child) const
+{
+	child.Update();
+
+	if (Extension->Opacity) {
+		child.GetPaletteCopy(child.travelData.anim, child.palette);
+		if (child.palette) child.palette->SetOpacity(Extension->Opacity);
+	}
+}
+
 void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apFlags, bool firstExplosion)
 {
 	// create a custom projectile with single traveling effect
@@ -1620,6 +1639,8 @@ void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apF
 	pro->RGB = RGB;
 	pro->ColorSpeed = ColorSpeed;
 
+	// eg. the stars of holy smite come down when the explosion passes, see UpdateChildren
+	bool falling = apFlags & APF_FILL && !Extension->Delay;
 	if (apFlags & APF_FILL) {
 		// a bit of difference in case crowding is needed
 		// make this a separate flag if speed difference
@@ -1634,6 +1655,9 @@ void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apF
 		//if(ExtFlags&PEF_FREEZE) {
 		delay += Extension->Delay;
 		//}
+		if (falling) {
+			delay = Distance(Destination, newdest) / std::max<int>(1, Speed);
+		}
 		pro->SetDelay(delay);
 	}
 
@@ -1669,22 +1693,17 @@ void Projectile::SpawnChild(const ResRef& bam, size_t idx, size_t count, int apF
 	if (!Extension->Opacity && !(apFlags & APF_OPAQUE)) {
 		pro->travelData.flags |= TravelData::PTF_TRANS;
 	}
-	if (!flames && (!(ExtFlags & PEF_CYCLE) || (ExtFlags & PEF_RANDOM))) {
+	if (!flames && !falling && (!(ExtFlags & PEF_CYCLE) || (ExtFlags & PEF_RANDOM))) {
 		pro->ExtFlags |= PEF_RANDOM;
 	}
 
-	pro->Update();
+	if (!falling) SetupChild(*pro);
 
 	if (flames) {
 		// they are fully grown when they reach the edge
 		for (auto& anim : pro->travelData.anim) {
 			anim.fps = 2 * ANI_DEFAULT_FRAMERATE;
 		}
-	}
-
-	if (Extension->Opacity) {
-		pro->GetPaletteCopy(pro->travelData.anim, pro->palette);
-		if (pro->palette) pro->palette->SetOpacity(Extension->Opacity);
 	}
 
 	// currently needed by bg2/how Web (less obvious in bg1)

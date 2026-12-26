@@ -435,6 +435,7 @@ private:
 	void SpawnConeTiles();
 	void SpawnChildren();
 	void SpawnChild(const ResRef& bam, size_t idx, size_t count, int apFlags, bool firstExplosion);
+	void SetupChild(Projectile& child) const;
 	void DrawExplosion(const Region& screen, BlitFlags flags);
 	void SpawnFragment(Point& pos) const;
 	void SpawnFragments(const Holder<ProjectileExtension>& extension) const;
