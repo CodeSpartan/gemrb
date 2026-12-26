@@ -417,19 +417,20 @@ void Actor::SetAnimationID(stat_t animID)
 	}
 
 	// handle default speed and per-animation overrides
-	TableMgr::index_t row = TableMgr::npos;
+	bool known = false;
 	AutoTable extspeed = gamedata->LoadTable("moverate", true);
 	if (extspeed) {
 		const std::string& animHex = fmt::format("{:#04x}", animID);
-		row = extspeed->FindTableValue(0UL, animHex);
-		if (row != TableMgr::npos) {
-			int rate = extspeed->QueryFieldSigned<int>(row, 1);
-			SetBase(IE_MOVEMENTRATE, rate);
-		}
+		TableMgr::index_t row = extspeed->FindTableValue(0UL, animHex);
+		// those that aren't listed move at the default rate, eg. people
+		const std::string& value = row == TableMgr::npos ? extspeed->QueryDefault() : extspeed->QueryField(row, 1);
+		int rate;
+		known = valid_signednumber(value.c_str(), rate);
+		if (known) SetBase(IE_MOVEMENTRATE, rate);
 	} else {
 		Log(MESSAGE, "Actor", "No moverate.2da found, using animation ({:#x}) for speed fallback!", animID);
 	}
-	if (row == TableMgr::npos) {
+	if (!known) {
 		const auto* anim = anims->GetAnimation(IE_ANI_WALK, S);
 		if (anim) {
 			SetBase(IE_MOVEMENTRATE, anim->at(0)->GetFrameCount());
@@ -5428,15 +5429,22 @@ int Actor::CalculateSpeed(bool feedback) const
 // NOTE: for ini-based speed users this will only update their encumbrance, speed will be 0
 int Actor::CalculateSpeedFromRate(bool feedback) const
 {
-	int movementRate = GetStat(IE_MOVEMENTRATE);
+	// count in halves, since half of an odd rate isn't a whole number
+	int halves = 2 * GetStat(IE_MOVEMENTRATE);
+	if ((Modified[IE_STATE_ID] & STATE_SLOWED) && halves + 1 == int(BaseStats[IE_MOVEMENTRATE])) {
+		halves++; // the effect cut it off
+	}
 	int encumbranceFactor = GetEncumbranceFactor(feedback);
 	if (BaseStats[IE_EA] > EA_GOODCUTOFF && !third) {
 		// cheating bastards (drow in ar2401 for example)
 	} else {
-		movementRate /= encumbranceFactor;
+		halves /= encumbranceFactor;
 	}
-	if (movementRate) {
-		return 1500 / movementRate;
+	if (third) {
+		halves &= ~1; // iwd2 really drops it
+	}
+	if (halves) {
+		return 3000 / halves;
 	} else {
 		return 0;
 	}
