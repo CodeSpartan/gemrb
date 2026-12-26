@@ -336,17 +336,23 @@ def SelectPickerColor (stat):
 # overlay more images for weapons, shields and helmets
 # body armor already dictates the base paperdoll
 def SetupEquipment (pc, button, size, stats):
+	animID = GemRB.GetPlayerStat (pc, IE_ANIMATION_ID)
+
 	# Weapon
 	slotItem = GemRB.GetSlotItem (pc, GemRB.GetEquippedQuickSlot (pc))
 	if slotItem:
 		item = GemRB.GetItem (slotItem["ItemResRef"])
 		if item['AnimationType'] != '':
-			button.SetPLT ("WP" + size + item['AnimationType'] + "INV", stats, 1)
+			# human women have weapon files of their own in some games
+			weaponName = "WPN" + item['AnimationType'] + "INV"
+			if (animID & 0xF0FF) != 0x6010 or not GemRB.HasResource (weaponName, RES_BAM, 1):
+				weaponName = "WP" + size + item['AnimationType'] + "INV"
+			button.SetPLT (weaponName, stats, 1)
 
 	# Helmet
 	slotItem = GemRB.GetSlotItem (pc, 1)
 	# thieves and bards never show theirs
-	isThief = (GemRB.GetPlayerStat (pc, IE_ANIMATION_ID) & 0xF00) == 0x300
+	isThief = (animID & 0xF00) == 0x300
 	if slotItem and not isThief:
 		# halflings use gnome helmet files
 		# only weapons exist with H, so this is fine for everyone
