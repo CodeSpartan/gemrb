@@ -2260,7 +2260,7 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 	}
 
 	if (drawSpark) {
-		area->Sparkle(0, SparkColor, SPARKLE_EXPLOSION, pos, 0, ZPos);
+		area->Sparkle(0, SparkColor, SPARKLE_TRAIL, Pos, 0, ZPos);
 		drawSpark = 0;
 	}
 }
