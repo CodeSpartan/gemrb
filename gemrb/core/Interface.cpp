@@ -1492,6 +1492,9 @@ static const EnumArray<GFFlags, StringView> game_flags {
 	"GreyDisabledControls", // GFFlags::GREY_DISABLED_CONTROLS
 	"NameEveryoneOnTab", // GFFlags::NAME_EVERYONE_ON_TAB
 	"OrderedKnownSpells", // GFFlags::ORDERED_KNOWN_SPELLS
+	"SleepersTwitch", // GFFlags::SLEEPERS_TWITCH
+	"MirrorImagesInLine", // GFFlags::MIRROR_IMAGES_IN_LINE
+	"SparseSmoke", // GFFlags::SPARSE_SMOKE
 };
 
 /** Loads gemrb.ini */

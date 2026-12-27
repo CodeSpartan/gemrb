@@ -650,7 +650,8 @@ private:
 			auto image = palim->GetSprite2D();
 			int height = image->Frame.h;
 			palettes.resize(height);
-			Region clip(0, 0, SIZE, height);
+			// the rows can be shorter, don't continue in the next one
+			Region clip(0, 0, std::min(SIZE, image->Frame.w), height);
 			auto it = image->GetIterator(IPixelIterator::Direction::Forward, IPixelIterator::Direction::Forward, clip);
 			auto end = Sprite2D::Iterator::end(it);
 			for (; it != end; ++it) {
